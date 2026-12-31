@@ -15,7 +15,9 @@
 <section id="auth" class="auth card">
 <h2>Bienvenue</h2><p class="muted">Connectez-vous à votre espace familial sécurisé.</p>
 <form id="loginForm"><div class="field"><label>Adresse e-mail</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label>Mot de passe</label><input id="password" type="password" autocomplete="current-password" required></div><button class="btn primary" style="width:100%;margin-top:8px">Se connecter</button></form>
-<p class="notice">Utilisez le mot de passe défini lors de la création de votre utilisateur dans Supabase. Si vous ne le connaissez plus, utilisez la procédure de réinitialisation de mot de passe configurée dans Supabase.</p><div id="authMsg" class="error"></div>
+<p class="notice">Utilisez le mot de passe défini lors de la création de votre utilisateur dans Supabase. Si vous ne le connaissez plus, demandez un lien de réinitialisation depuis Supabase.</p>
+<div id="authMsg" class="error"></div>
+<form id="recoveryForm" class="hidden" style="margin-top:16px"><h3>Choisir un nouveau mot de passe</h3><div class="field"><label>Nouveau mot de passe</label><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></div><div class="field"><label>Confirmer le mot de passe</label><input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn primary" style="width:100%">Enregistrer le nouveau mot de passe</button><div id="recoveryMsg" class="error"></div></form>
 </section>
 <section id="app" class="hidden">
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><b id="houseName">Mon foyer</b><div class="notice" id="who"></div></div><span class="success" id="syncStatus">● Connecté</span></div>
@@ -43,6 +45,9 @@ function page(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggl
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>page(b.dataset.page));document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>page(b.dataset.goto));
 $('month').value=currentMonth();
 $('loginForm').onsubmit=async e=>{e.preventDefault();msg('authMsg','Connexion…','muted');let {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('authMsg','Connexion impossible : '+error.message);return}user=data.user;await startApp()};
+function showRecovery(){ $('loginForm').classList.add('hidden'); $('recoveryForm').classList.remove('hidden'); msg('authMsg','Lien de réinitialisation reconnu. Choisissez un nouveau mot de passe.','success'); }
+$('recoveryForm').onsubmit=async e=>{e.preventDefault();let p=$('newPassword').value;if(p!==$('confirmPassword').value){msg('recoveryMsg','Les deux mots de passe ne correspondent pas.');return}if(p.length<8){msg('recoveryMsg','Choisissez au moins 8 caractères.');return}msg('recoveryMsg','Mise à jour…','muted');let {data,error}=await sb.auth.updateUser({password:p});if(error){msg('recoveryMsg','Impossible de modifier le mot de passe : '+error.message);return}history.replaceState(null,'',location.pathname);user=data.user;msg('recoveryMsg','Mot de passe enregistré. Connexion…','success');await startApp()};
+sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')showRecovery()});
 $('logout').onclick=async()=>{if(channel)await sb.removeChannel(channel);await sb.auth.signOut();user=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('topActions').classList.add('hidden')};
 $('theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'};
 async function startApp(){
@@ -89,5 +94,5 @@ $('addRecurring').onclick=()=>showModal('Nouvelle échéance',`<div class="formg
 $('addGoal').onclick=()=>showModal('Nouvel objectif',`<div class="formgrid">${field('Nom','gLabel')}<div class="field"><label>Type</label><select id="gType"><option value="saving">Épargne</option><option value="debt">Crédit / dette</option></select></div>${field('Montant cible (€)','gTarget','number','min="0.01" step="0.01"')}${field('Montant actuel (€)','gCurrent','number','min="0" step="0.01" value="0"')}</div>`,async()=>{let {error}=await sb.from('savings_goals').insert({household_id:household,label:$('gLabel').value,goal_type:$('gType').value,target_amount:Number($('gTarget').value),current_amount:Number($('gCurrent').value)});if(error)throw error});
 window.deleteRow=async(table,id)=>{if(!confirm('Supprimer cet élément ?'))return;let {error}=await sb.from(table).delete().eq('id',id).eq('household_id',household);if(error)alert(error.message);else await refresh()};
 window.updateGoal=async(id,current)=>{let v=prompt('Nouveau montant suivi (€)',current);if(v===null||!Number.isFinite(Number(v))||Number(v)<0)return;let {error}=await sb.from('savings_goals').update({current_amount:Number(v)}).eq('id',id).eq('household_id',household);if(error)alert(error.message);else await refresh()};
-sb.auth.getSession().then(({data})=>{if(data.session){user=data.session.user;startApp()}});
+sb.auth.getSession().then(({data})=>{const recovery=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';if(recovery){showRecovery();return}if(data.session){user=data.session.user;startApp()}});
 </script></body></html>
