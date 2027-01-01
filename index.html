@@ -112,7 +112,7 @@ function render(){
  renderCalendar();
  $('recent').innerHTML=table(tx.slice(0,6),false);$('txTable').innerHTML=table(filtered(),true);
  $('budgetList').innerHTML=budgets.map(b=>{let used=sum(mt.filter(t=>t.type==='expense'&&t.category===b.category));return `<div style="margin-bottom:17px"><div class="row"><b>${esc(b.category)}</b><span>${euro(used)} / ${euro(b.monthly_limit)}</span></div><div class="bar"><span style="width:${Math.min(100,used/Math.max(1,b.monthly_limit)*100)}%;background:${used>b.monthly_limit?'var(--bad)':''}"></span></div><small>${used>b.monthly_limit?'Dépassement : '+euro(used-b.monthly_limit):'Reste : '+euro(b.monthly_limit-used)}</small> <button class="btn" onclick="editBudget('${b.id}')">Modifier</button> <button class="btn danger" onclick="deleteRow('monthly_budgets','${b.id}')">Supprimer</button></div>`}).join('')||'<p class="muted">Aucun budget défini.</p>';
- $('recList').innerHTML=recurring.map(r=>{const occ=calendarItems(calendarMonth).find(x=>x.id===r.id);return `<div class="row"><div><b>${esc(r.label)}</b><br><small>${esc(r.category)} · le ${r.due_day} de chaque mois${occ?' · '+(occ.status==='paid'?'Payée':occ.status==='overdue'?'En retard':'À venir'):''}</small></div><b>${euro(r.amount)}</b>${occ&&occ.status!=='paid'?`<button class="btn primary" onclick="markRecurringPaid('${r.id}','${occ.date}')">Marquer comme payée</button>`:''}<button class="btn" onclick="editRecurring('${r.id}')">Modifier</button> <button class="btn danger" onclick="deleteRow('recurring_expenses','${r.id}')">Supprimer</button></div>`}).join('')||'<p class="muted">Aucune échéance enregistrée.</p>';
+ $('recList').innerHTML=recurring.map(r=>{const occ=calendarItems(calendarMonth).find(x=>x.id===r.id);return `<div class="row"><div><b>${esc(r.label)}</b><br><small>${esc(r.category)} · le ${r.due_day} de chaque mois${occ?' · '+(occ.status==='paid'?'Payée':occ.status==='overdue'?'En retard':'À venir'):''}</small></div><b>${euro(r.amount)}</b>${occ&&occ.status!=='paid'?`<button class="btn primary" onclick="markRecurringPaid('${r.id}','${occ.date}')">Marquer comme payée</button>`:occ&&occ.payment?`<button class="btn" onclick="unmarkRecurringPaid('${r.id}','${occ.date}')">Annuler le paiement</button>`:''}<button class="btn" onclick="editRecurring('${r.id}')">Modifier</button> <button class="btn danger" onclick="deleteRow('recurring_expenses','${r.id}')">Supprimer</button></div>`}).join('')||'<p class="muted">Aucune échéance enregistrée.</p>';
  $('goalList').innerHTML=goals.map(g=>`<div class="card"><small>${g.goal_type==='saving'?'ÉPARGNE':'CRÉDIT / DETTE'}</small><h3>${esc(g.label)}</h3><b>${euro(g.current_amount)} / ${euro(g.target_amount)}</b><div class="bar"><span style="width:${Math.min(100,g.current_amount/Math.max(1,g.target_amount)*100)}%"></span></div><button class="btn" onclick="editGoal('${g.id}')">Modifier</button> <button class="btn danger" onclick="deleteRow('savings_goals','${g.id}')">Supprimer</button></div>`).join('')||'<div class="card muted">Aucun objectif enregistré.</div>';
 }
 function calendarItems(month){
@@ -126,6 +126,12 @@ function calendarItems(month){
   const status=paid?'paid':date<today()?'overdue':'upcoming';
   return {...r,date,status,payment,matchingTx};
  });
+}
+async function unmarkRecurringPaid(id,dueDate){
+ const item=recurring.find(r=>String(r.id)===String(id));if(!item)return;
+ if(!confirm(`Annuler le statut payé de « ${item.label} » pour le ${new Date(dueDate+'T12:00:00').toLocaleDateString('fr-FR')} ? L’échéance repassera en à venir ou en retard.`))return;
+ const {error}=await sb.from('recurring_expense_payments').delete().eq('household_id',household).eq('recurring_expense_id',id).eq('due_date',dueDate);
+ if(error){alert('Impossible d’annuler le paiement : '+error.message);return;}await refresh();
 }
 async function markRecurringPaid(id,dueDate){
  const item=recurring.find(r=>String(r.id)===String(id));if(!item)return;
@@ -153,7 +159,7 @@ function renderCalendar(){
  grid.querySelectorAll('[data-cal-date]').forEach(b=>b.onclick=()=>{calendarSelected=b.dataset.calDate;renderCalendar()});
  const details=calendarItems(calendarMonth).filter(x=>x.date===calendarSelected);
  const d=new Date(calendarSelected+'T12:00:00');
- $('calendarDetail').innerHTML=`<b>${d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</b>`+(details.length?details.map(x=>`<div class="row"><div><b>${esc(x.label)}</b><br><small>${esc(x.category)} · ${x.status==='paid'?'Payée'+(x.payment?' le '+new Date(x.payment.paid_at+'T12:00:00').toLocaleDateString('fr-FR'):' automatiquement détectée'):x.status==='overdue'?'Échéance dépassée':'À venir'}</small></div><b>${euro(x.amount)}</b>${x.status!=='paid'?`<button class="btn primary" onclick="markRecurringPaid('${x.id}','${x.date}')">Marquer comme payée</button>`:''}</div>`).join(''):'<p class="muted">Aucune échéance ce jour.</p>');
+ $('calendarDetail').innerHTML=`<b>${d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</b>`+(details.length?details.map(x=>`<div class="row"><div><b>${esc(x.label)}</b><br><small>${esc(x.category)} · ${x.status==='paid'?'Payée'+(x.payment?' le '+new Date(x.payment.paid_at+'T12:00:00').toLocaleDateString('fr-FR'):' automatiquement détectée'):x.status==='overdue'?'Échéance dépassée':'À venir'}</small></div><b>${euro(x.amount)}</b>${x.status!=='paid'?`<button class="btn primary" onclick="markRecurringPaid('${x.id}','${x.date}')">Marquer comme payée</button>`:x.payment?`<button class="btn" onclick="unmarkRecurringPaid('${x.id}','${x.date}')">Annuler le paiement</button>`:''}</div>`).join(''):'<p class="muted">Aucune échéance ce jour.</p>');
 }
 $('calPrev').onclick=()=>{const [y,m]=calendarMonth.split('-').map(Number),d=new Date(y,m-2,1);calendarMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;calendarSelected=calendarMonth+'-01';renderCalendar()};
 $('calNext').onclick=()=>{const [y,m]=calendarMonth.split('-').map(Number),d=new Date(y,m,1);calendarMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;calendarSelected=calendarMonth+'-01';renderCalendar()};
