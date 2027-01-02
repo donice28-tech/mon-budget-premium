@@ -89,7 +89,7 @@ function selectedTransactions(source, view){
  return source;
 }
 function monthKey(date){return String(date||'').slice(0,7)}
-function budgetMonthKey(t){const actual=monthKey(t.transaction_date);if(t.budget_month&&/^\\d{4}-\\d{2}$/.test(String(t.budget_month)))return String(t.budget_month);if(t.type!=='expense')return actual;const day=Number(String(t.transaction_date||'').slice(8,10));if(day<=cutoffDay)return actual;return nextMonthKey(actual)}
+function budgetMonthKey(t){const actual=monthKey(t.transaction_date);if(t.budget_month&&/^\d{4}-\d{2}$/.test(String(t.budget_month)))return String(t.budget_month);if(t.type!=='expense')return actual;const day=Number(String(t.transaction_date||'').slice(8,10));if(day<=cutoffDay)return actual;return nextMonthKey(actual)}
 function nextMonthKey(key){const [y,m]=key.split('-').map(Number);const d=new Date(y,m,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 function previousMonthKey(key){const [y,m]=key.split('-').map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 function recurringUpcoming(selectedMonth){
